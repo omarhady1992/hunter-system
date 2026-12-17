@@ -1,4 +1,4 @@
-/* Hunter System engine: pure functions. Turns fitness-data (data.json) + manual ticks into XP, levels, stats, ranks. */
+/* Omar RPG engine (Real-Life Character Sheet): pure functions. Turns fitness-data (data.json) + manual ticks into XP, levels, stats, ranks. */
 (function (root) {
   'use strict';
   const DAYS = ['Day 1 Pull', 'Day 2 Push', 'Day 3 Legs', 'Day 4 EMOM', 'Day 5 Skills'];
@@ -23,22 +23,22 @@
   ];
   const RANKS = [
     { r: 'E', lv: 1, wm: 0, bosses: 0, skills: [], label: 'Starting rank' },
-    { r: 'D', lv: 10, wm: 0, bosses: 1, skills: [], label: 'Level 10 and clear your first Boss (benchmark test)' },
+    { r: 'D', lv: 10, wm: 0, bosses: 1, skills: [], label: 'Level 10 and clear your first Trial (benchmark test)' },
     { r: 'C', lv: 20, wm: 2, bosses: 1, skills: ['archer'], label: 'Level 20, 1 kg down, clean archer pull-up' },
-    { r: 'B', lv: 30, wm: 4, bosses: 3, skills: ['archer', 'lsit'], label: 'Level 30, 2 kg down, 3 Bosses, tucked L-sit' },
+    { r: 'B', lv: 30, wm: 4, bosses: 3, skills: ['archer', 'lsit'], label: 'Level 30, 2 kg down, 3 Trials, tucked L-sit' },
     { r: 'A', lv: 40, wm: 6, bosses: 4, skills: ['archer', 'lsit', 'pistol', 'mut'], label: 'Level 40, 3 kg down, pistol squat, muscle-up transition' },
     { r: 'S', lv: 50, wm: 8, bosses: 6, skills: ['archer', 'lsit', 'pistol', 'mut', 'muscleup', 'hs60'], label: 'Level 50, 4 kg down, first muscle-up, 60 s handstand' },
   ];
   const WEIGHT_BASE = 75.5; // home scale, Nov 7 2026
   const GATES = [
-    { id: 'camp', kind: 'gate', name: 'Red Gate: Field Camp', from: '2026-11-08', to: '2026-11-22', detail: 'Survive the hitch: train on the goal posts, hit protein with camp food. Clinic scale is its own series.' },
-    { id: 'boss1', kind: 'boss', name: 'Boss 1: First Benchmark', from: '2026-11-15', to: '2026-11-15', detail: 'Day 5. Max push-ups, max pull-ups, longest handstand hold.' },
-    { id: 'deload1', kind: 'dungeon', name: 'Dungeon: Deload Week', from: '2026-12-03', to: '2026-12-10', detail: 'About 60% of normal volume. Clear it by showing up and holding back.' },
-    { id: 'boss2', kind: 'boss', name: 'Boss 2: Benchmark', from: '2026-12-13', to: '2026-12-13', detail: 'Beat Boss 1 numbers for bonus XP.' },
-    { id: 'restfloor', kind: 'floor', name: 'Rest Floor: Diet Break', from: '2027-01-01', to: '2027-01-14', detail: '1-2 weeks at maintenance calories. Training continues; kcal quest becomes maintenance.' },
-    { id: 'boss3', kind: 'boss', name: 'Boss 3: Benchmark', from: '2027-01-10', to: '2027-01-10', detail: 'Every 4 weeks.' },
-    { id: 'deload2', kind: 'dungeon', name: 'Dungeon: Deload Week', from: '2027-01-14', to: '2027-01-21', detail: 'Second deload, 5-6 weeks after the first.' },
-    { id: 'boss4', kind: 'boss', name: 'Boss 4: Benchmark', from: '2027-02-07', to: '2027-02-07', detail: 'Every 4 weeks.' },
+    { id: 'camp', kind: 'gate', name: 'Field Camp Challenge', from: '2026-11-08', to: '2026-11-22', detail: 'Survive the hitch: train on the goal posts, hit protein with camp food. Clinic scale is its own series.' },
+    { id: 'boss1', kind: 'boss', name: 'Trial 1: First Benchmark', from: '2026-11-15', to: '2026-11-15', detail: 'Day 5. Max push-ups, max pull-ups, longest handstand hold.' },
+    { id: 'deload1', kind: 'dungeon', name: 'Recovery Block: Deload Week', from: '2026-12-03', to: '2026-12-10', detail: 'About 60% of normal volume. Clear it by showing up and holding back.' },
+    { id: 'boss2', kind: 'boss', name: 'Trial 2: Benchmark', from: '2026-12-13', to: '2026-12-13', detail: 'Beat Trial 1 numbers for bonus XP.' },
+    { id: 'restfloor', kind: 'floor', name: 'Diet Break: Maintenance Weeks', from: '2027-01-01', to: '2027-01-14', detail: '1-2 weeks at maintenance calories. Training continues; kcal quest becomes maintenance.' },
+    { id: 'boss3', kind: 'boss', name: 'Trial 3: Benchmark', from: '2027-01-10', to: '2027-01-10', detail: 'Every 4 weeks.' },
+    { id: 'deload2', kind: 'dungeon', name: 'Recovery Block: Deload Week', from: '2027-01-14', to: '2027-01-21', detail: 'Second deload, 5-6 weeks after the first.' },
+    { id: 'boss4', kind: 'boss', name: 'Trial 4: Benchmark', from: '2027-02-07', to: '2027-02-07', detail: 'Every 4 weeks.' },
   ];
 
   const pad = n => String(n).padStart(2, '0');
@@ -86,6 +86,46 @@
     return { home, clinic, homeMilestones: hMs, clinicMilestones: cMs, clinicBase: cBase, milestones: Math.max(hMs, cMs), homeBest: hMin };
   }
 
+
+  /* Real-Life Character Sheet records and attributes, all derived from data.json (+ ticks). */
+  function parseRecords(workouts) {
+    const rec = { strict: null, pullAny: null, pushups: null, dips: null, planche: null, handstand: null, emomLevel: null, emomRounds: null, addedKg: null };
+    const mx = (k, v) => { if (v > 0) rec[k] = Math.max(rec[k] || 0, v); };
+    for (const w of workouts) {
+      const n = w.notes || '';
+      let m;
+      if ((m = n.match(/strict dead-hang max:\s*(\d+)/i))) mx('strict', +m[1]);
+      if ((m = n.match(/max push-ups\s*(\d+)/i))) mx('pushups', +m[1]);
+      if (/EMOM/i.test(w.day || '')) {
+        if ((m = n.match(/Level\s*(\d+)\s*EMOM/i))) mx('emomLevel', +m[1]);
+        if ((m = n.match(/(\d+)\s*rounds/i))) mx('emomRounds', +m[1]);
+      }
+      if (/camp|goal ?posts/i.test(n) && (m = n.match(/\+(\d+(?:\.\d+)?)\s*kg/i))) mx('addedKg', +m[1]);
+      for (const ex of (w.exercises || [])) {
+        const nm = (ex.name || '').toLowerCase(), sets = ex.sets || [];
+        const best = Math.max(0, ...sets.map(x => +x.reps || 0));
+        if (/pull-?up/.test(nm)) {
+          mx('pullAny', best);
+          if (/strict/.test(nm) && !/negative/.test(nm)) mx('strict', best);
+        }
+        if (/push-?ups?\s*max|max\s*push-?ups?/.test(nm)) mx('pushups', best);
+        if (/handstand/.test(nm) && /hold/.test(nm)) for (const x of sets) if (x.seconds) mx('handstand', +x.seconds);
+      }
+    }
+    const base = parsePRs(workouts);
+    rec.dips = base.dips; rec.planche = base.planche; rec.handstand = Math.max(rec.handstand || 0, base.handstand || 0) || null;
+    return rec;
+  }
+  function bodyInfo(weights) {
+    const ws = (weights || []).slice().sort((a, b) => a.date.localeCompare(b.date));
+    const latest = ws.length ? ws[ws.length - 1] : null;
+    const peak = ws.length ? ws.reduce((a, w) => (w.kg > a.kg ? w : a), ws[0]) : null;
+    const waistW = ws.filter(w => +w.waistCm > 0).pop() || null;
+    return { latest, peak, delta: latest && peak ? +(latest.kg - peak.kg).toFixed(1) : null, waist: waistW ? { cm: +waistW.waistCm, date: waistW.date } : null };
+  }
+  const ATTR_STEP = 25; // attribute XP per attribute level
+  function attrLevel(xp) { const lv = 1 + Math.floor(xp / ATTR_STEP); return { level: lv, into: xp % ATTR_STEP, pct: (xp % ATTR_STEP) / ATTR_STEP * 100, xp }; }
+
   /* data: fitness data.json; st: local state {manual:{date:{id:true}}, bosses:[...], skills:{id:date}, alloc:{STR..}, penalties:{date:true}} */
   function compute(data, st, today) {
     today = today || todayLocal();
@@ -104,8 +144,9 @@
     const days = [];
     let total = 0, restRun = 0, trainRun = 0, lastCycle = null;
     const counts = { STR: 0, AGI: 0, VIT: 0, PER: 0, INT: 0 };
-    const tally = { sessions: 0, cycles: 0, proteinDays: 0, loggedDays: 0, football: 0, camp: 0, hospitality: 0, iron: 0, combo: 0 };
+    const tally = { sessions: 0, workouts: 0, cycles: 0, proteinDays: 0, loggedDays: 0, football: 0, camp: 0, hospitality: 0, iron: 0, combo: 0 };
     const penalties = [];
+    const attr = { str: 0, legs: 0, emom: 0, skills: 0, posture: 0, kcalDays: 0, camp: 0 };
     let cycleStep = 0;
     for (let d = start; d <= today; d = addDays(d, 1)) {
       const b = byDate[d] || { date: d, food: [], train: [], other: [], acts: [] };
@@ -118,6 +159,8 @@
       const trained = b.train.length > 0 || (!!m.trained && b.train.length === 0);
       if (b.train.length) {
         for (const w of b.train) {
+          if (/Pull|Push/.test(w.day)) attr.str++; else if (/Legs/.test(w.day)) attr.legs++; else if (/EMOM/.test(w.day)) attr.emom++; else if (/Skills/.test(w.day)) attr.skills++;
+          if (/camp|goal ?posts/i.test(w.notes || '')) attr.camp++;
           add('train', 'Training: ' + w.day, XP.training, true, 'data', /Pull|Push|Legs/.test(w.day) ? 'STR' : /EMOM/.test(w.day) ? 'AGI' : 'PER');
           tally.sessions++;
           if (d >= '2026-11-08' && d <= '2026-11-22') tally.camp++;
@@ -136,6 +179,8 @@
       }
       // Extra activity
       const extra = b.other.length + b.acts.length;
+      attr.posture += b.acts.filter(a => /posture/i.test(a.type || '')).length;
+      tally.workouts += b.train.length + b.other.length;
       if (extra) {
         const lbl = (b.other[0] && /football/i.test(b.other[0].notes || '')) || (b.acts[0] && /foot|soccer|5-a-side/i.test(b.acts[0].type || '')) ? 'Football' : 'Extra activity';
         if (lbl === 'Football') tally.football++;
@@ -154,6 +199,7 @@
         else if (p >= 120) add('protein', 'Protein 120 g+, partial (' + Math.round(p) + ' g)', XP.proteinPartial, true, 'data');
         else add('protein', 'Protein 140 g+ (' + Math.round(p) + ' g so far)', XP.protein, false, 'data');
         const kOk = hosp || (restFloor ? k >= 1900 && k <= 2300 : k >= 1450 && k <= 1750);
+        if (kOk && (!isToday || k >= 1450)) attr.kcalDays++;
         add('kcal', (hosp ? 'Calories: hospitality meal, no penalty' : restFloor ? 'Maintenance calories' : 'Calories 1,600-1,700') + ' (' + Math.round(k).toLocaleString('en-US') + ' kcal)', XP.kcal, kOk && (!isToday || k >= 1450), 'data');
         add('lunch', 'Lunch 40 g+ protein' + (lunchP ? ' (' + Math.round(lunchP) + ' g)' : ''), XP.lunch, lunchP >= 40 || m.lunch, lunchP >= 40 ? 'data' : 'manual', 'VIT');
         const logged = b.food.length >= 3;
@@ -165,6 +211,8 @@
         add('lunch', 'Lunch 40 g+ protein', XP.lunch, !!m.lunch, 'manual', 'VIT');
       }
       for (const mq of MANUAL) add(mq.id, mq.label, mq.xp, !!m[mq.id], 'manual', mq.stat);
+      if (m.posture) attr.posture++;
+      if (m.midday) attr.posture++;
       if (st.penalties && st.penalties[d]) { total += XP.penaltyClear; dayXp += XP.penaltyClear; }
       const core = q.filter(x => (x.id === 'train' || x.id === 'rest' || x.id === 'protein')).every(x => x.done) && q.some(x => x.id === 'protein' && x.done && x.xp === XP.protein) && q.some(x => (x.id === 'train' || x.id === 'rest') && x.done);
       days.push({ date: d, quests: q, xp: dayXp, protein: hasFood ? p : null, kcal: hasFood ? k : null, train: b.train.map(w => w.day), notes: b.train.concat(b.other).map(w => w.notes).filter(Boolean), core, restRun, hosp, isToday });
@@ -209,24 +257,47 @@
     const base = { STR: 10, AGI: 10, VIT: 10, PER: 10, INT: 10 };
     const stats = {}; for (const k in base) stats[k] = base[k] + Math.floor(counts[k] / 2) + (alloc[k] || 0);
     const pointsEarned = (lv.level - 1) * 3, pointsSpent = Object.values(alloc).reduce((a, b) => a + b, 0);
-    // Titles
+    // Character Sheet extras
+    const rec = parseRecords(workouts), body = bodyInfo(data.weight);
+    const foodDays = new Set(food.map(f => f.date)).size;
+    const bonus = {
+      STR: (alloc.STR || 0),
+      END: (alloc.END || 0) + (alloc.AGI || 0),
+      SKILL: (alloc.SKILL || 0) + (alloc.PER || 0),
+      FUEL: (alloc.FUEL || 0) + (alloc.VIT || 0),
+      WILL: (alloc.WILL || 0) + (alloc.INT || 0),
+    };
+    const clearedPen = penalties.filter(p => st.penalties && st.penalties[p]).length;
+    const ax = {
+      STR: attr.str * 6 + attr.legs * 4 + bosses.length * 10 + (rec.strict || 0) * 2 + Math.round((rec.pushups || 0) / 5),
+      END: attr.emom * 12 + tally.football * 6 + (rec.emomLevel || 0) * 8,
+      SKILL: attr.skills * 12 + skillCount * 15 + Math.round((rec.handstand || 0) * 0.8) + attr.posture * 3,
+      FUEL: tally.proteinDays * 5 + attr.kcalDays * 3 + tally.loggedDays * 2 + wi.milestones * 4,
+      WILL: tally.sessions * 3 + best * 6 + attr.camp * 3 + clearedPen * 5 - penalties.length * 10,
+    };
+    const attributes = ['STR', 'END', 'SKILL', 'FUEL', 'WILL'].map(k => Object.assign({ key: k, bonus: bonus[k] }, attrLevel(Math.max(0, ax[k]) + bonus[k] * 5)));
     const T = [];
     const t = (id, name, desc, got) => T.push({ id, name, desc, got: !!got });
-    t('player', 'Player', 'Accepted the System.', st.accepted);
+    const kgDown = body.delta != null ? -body.delta : 0;
+    t('player', 'Sheet Opened', 'Started your Real-Life Character Sheet.', st.accepted);
+    t('strict16', '16-Strict', '16 strict dead-hang pull-ups in one set.', (rec.strict || 0) >= 16);
+    t('club70', '70-Club', '70 push-ups in one set and a 70 s handstand hold.', (rec.pushups || 0) >= 70 && (rec.handstand || 0) >= 70);
+    t('down5', 'Down 5 kg', 'Five kilograms down from your peak weigh-in.', kgDown >= 5 - 1e-9);
+    t('field', 'Field Tested', 'Five or more sessions trained at the field camp.', Math.max(tally.camp, attr.camp) >= 5);
     t('iron', 'Iron Will', 'Trained after a 25-hour shift.', tally.iron);
-    t('field', 'Field Operative', 'Five sessions inside the Field Camp gate.', tally.camp >= 5);
     t('cycle', 'Cycle Keeper', 'Completed a full Day 1 to Day 5 cycle in order.', tally.cycles >= 1);
     t('cycle3', 'Wheel of Iron', 'Three full cycles in order.', tally.cycles >= 3);
-    t('protein7', 'Protein Hunter', 'Seven days in a row at 140 g+.', pBest >= 7);
-    t('protein14', 'Apex Predator', 'Fourteen days in a row at 140 g+.', pBest >= 14);
+    t('protein7', 'Protein Streak', 'Seven days in a row at 140 g+.', pBest >= 7);
+    t('protein14', 'Protein Machine', 'Fourteen days in a row at 140 g+.', pBest >= 14);
     t('scribe', 'Scribe', 'Fourteen fully logged days.', tally.loggedDays >= 14);
     t('diplomat', 'Diplomat', 'Handled a hospitality meal without guilt.', tally.hospitality);
     t('double', 'Double Shift', 'Football and a training session on the same day.', tally.combo);
-    t('boss', 'Boss Slayer', 'Cleared a benchmark Boss.', bosses.length);
+    t('boss', 'Trial Proven', 'Cleared a benchmark Trial.', bosses.length);
     t('kg1', 'Lighter Step', 'One kilogram down from 75.5 kg (or the clinic baseline).', wi.milestones >= 2);
     t('streak7', 'Unbroken', 'Seven core days in a row (training or valid rest, plus 140 g protein).', best >= 7);
-    return { start, today, days, total, lv, rank, next, stats, counts, pointsEarned, pointsSpent, points: pointsEarned - pointsSpent, pr, wi, bosses, skills, skillCount, titles: T, streak, bestStreak: best, proteinBest: pBest, tally, penalties, openPenalties: penalties.filter(p => !(st.penalties && st.penalties[p])), lastCycle, nextDay: lastCycle ? DAYS[(DAYS.indexOf(lastCycle) + 1) % 5] : DAYS[0], trainRun, restRun };
+    t('sessions40', 'Forty Sessions', 'Forty or more logged workouts.', tally.workouts >= 40);
+    return { start, today, days, total, lv, rank, next, stats, counts, pointsEarned, pointsSpent, points: pointsEarned - pointsSpent, pr, wi, bosses, skills, skillCount, titles: T, attributes, settingsHeight: (data.settings && +data.settings.heightCm) || null, records: rec, body, foodDays, streak, bestStreak: best, proteinBest: pBest, tally, penalties, openPenalties: penalties.filter(p => !(st.penalties && st.penalties[p])), lastCycle, nextDay: lastCycle ? DAYS[(DAYS.indexOf(lastCycle) + 1) % 5] : DAYS[0], trainRun, restRun };
   }
 
-  root.HunterEngine = { compute, levelFromXp, need, DAYS, XP, MANUAL, SKILLS, RANKS, GATES, todayLocal, addDays, parsePRs, WEIGHT_BASE };
+  root.HunterEngine = { compute, parseRecords, bodyInfo, levelFromXp, need, DAYS, XP, MANUAL, SKILLS, RANKS, GATES, todayLocal, addDays, parsePRs, WEIGHT_BASE };
 })(typeof window !== 'undefined' ? window : globalThis);
